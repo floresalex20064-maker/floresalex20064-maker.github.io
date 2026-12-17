@@ -1,0 +1,3 @@
+User-agent: *
+Disallow:
+Sitemap: https://floresalex20064-maker.github.io/sitemap.xml
