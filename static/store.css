@@ -1267,6 +1267,7 @@ dialog::backdrop {
   margin-top: 4px;
 }
 .client input,
+.client select,
 .client textarea {
   display: block;
   font-size: 16px;
@@ -1274,6 +1275,22 @@ dialog::backdrop {
   margin-top: 6px;
   resize: vertical;
   font-weight: 420;
+}
+.dialog-bottom .row.sub,
+.order-totals .row.sub {
+  font-size: 15px;
+  font-weight: 450;
+  letter-spacing: 0;
+  color: var(--mute);
+  margin-bottom: 4px;
+}
+.order-totals {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.order-totals .row {
+  font-weight: 640;
 }
 .client .primary,
 .whatsapp {

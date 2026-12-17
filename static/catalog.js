@@ -22,6 +22,24 @@ export function notify(text) {
 // Sitio estático: sin servidor. El total se calcula aquí y el pedido se envía
 // por WhatsApp. FV Stock confirma precios y existencias en la conversación.
 export const isStatic = document.body.dataset.static === '1'
+// Envío fijo en centavos USD. Mantener igual que SHIPPING en orders.py.
+export const SHIPPING = 350
+export const DEPARTMENTS = [
+  'Ahuachapán',
+  'Cabañas',
+  'Chalatenango',
+  'Cuscatlán',
+  'La Libertad',
+  'La Paz',
+  'La Unión',
+  'Morazán',
+  'San Miguel',
+  'San Salvador',
+  'San Vicente',
+  'Santa Ana',
+  'Sonsonate',
+  'Usulután',
+]
 function localQuote(items) {
   if (!Array.isArray(items) || !items.length) throw new Error('El carrito está vacío.')
   const merged = new Map()
@@ -45,41 +63,56 @@ function localQuote(items) {
 }
 const usdText = (cents) =>
   '$' + Math.floor(cents / 100).toLocaleString('en-US') + '.' + String(cents % 100).padStart(2, '0')
-function localOrder({ items, customer }) {
-  const name = String(customer?.name || '').trim(),
-    phone = String(customer?.phone || '').trim(),
-    business = String(customer?.business || '').trim(),
-    notes = String(customer?.notes || '').trim()
-  if (!name) throw new Error('Escribe tu nombre.')
-  const digits = phone.replace(/[^0-9]/g, '').length
-  if (!/^[+]?[ ()0-9.-]+$/.test(phone) || digits < 7 || digits > 15)
-    throw new Error('Revisa tu teléfono de contacto (7 a 15 dígitos).')
-  if (!settings.whatsapp) throw new Error('FV Stock aún no ha configurado el WhatsApp de pedidos.')
-  const { lines, total } = localQuote(items)
-  const bytes = crypto.getRandomValues(new Uint8Array(6))
-  const id = 'FV-' + [...bytes].map((b) => b.toString(16).padStart(2, '0')).join('').toUpperCase()
+// Mismo formato que _whatsapp en orders.py.
+export function orderMessage(c, lines, total) {
   const msg = [
-    `Hola, FV Stock. Quisiera confirmar la cotización *${id}*.`,
+    'Hola FV Stock, quisiera confirmar este pedido.',
     '',
-    'Nombre: ' + name,
-    'Teléfono: ' + phone,
+    'Nombre: ' + c.name,
+    'Teléfono: ' + c.phone,
   ]
-  if (business) msg.push('Negocio: ' + business)
+  if (c.business) msg.push('Negocio: ' + c.business)
+  if (c.department) msg.push('Departamento: ' + c.department)
+  if (c.municipality) msg.push('Municipio: ' + c.municipality)
+  if (c.address) msg.push('Dirección: ' + c.address)
+  if (c.reference) msg.push('Punto de referencia: ' + c.reference)
   msg.push('', '*Artículos*')
   for (const l of lines) {
-    let label = l.name + ' · ' + l.id.slice(-6).toUpperCase()
-    if (l.variant) label += ' (' + l.variant + ')'
+    const label = l.name + (l.variant ? ' (' + l.variant + ')' : '')
     msg.push(
       l.price
-        ? `• ${label} — ${l.quantity} × ${usdText(l.price)} = ${usdText(l.subtotal)}`
-        : `• ${label} — ${l.quantity} unid. · por cotizar`,
+        ? `• ${l.quantity} × ${label} — ${usdText(l.price)} c/u = ${usdText(l.subtotal)}`
+        : `• ${l.quantity} × ${label} — precio por confirmar`,
     )
   }
-  msg.push('', total ? `*Total: ${usdText(total)} USD*` : '*Solicito cotización del pedido completo.*')
-  if (notes) msg.push('', 'Notas del cliente: ' + notes)
-  const message = msg.join('\n')
+  msg.push(
+    '',
+    'Subtotal productos: ' + (total ? usdText(total) : 'por confirmar'),
+    'Envío: ' + usdText(SHIPPING),
+    total ? `*Total: ${usdText(total + SHIPPING)}*` : '*Total: por confirmar*',
+  )
+  if (c.notes) msg.push('', 'Notas: ' + c.notes)
+  return msg.join('\n')
+}
+function localOrder({ items, customer }) {
+  const field = (key) => String(customer?.[key] || '').trim()
+  const c = Object.fromEntries(
+    ['name', 'phone', 'business', 'department', 'municipality', 'address', 'reference', 'notes'].map(
+      (key) => [key, field(key)],
+    ),
+  )
+  if (!c.name) throw new Error('Escribe tu nombre.')
+  const digits = c.phone.replace(/[^0-9]/g, '').length
+  if (!/^[+]?[ ()0-9.-]+$/.test(c.phone) || digits < 7 || digits > 15)
+    throw new Error('Revisa tu teléfono de contacto (7 a 15 dígitos).')
+  if (!DEPARTMENTS.includes(c.department)) throw new Error('Elige tu departamento.')
+  if (!c.municipality) throw new Error('Escribe tu municipio.')
+  if (!c.address) throw new Error('Escribe tu dirección.')
+  if (!settings.whatsapp) throw new Error('FV Stock aún no ha configurado el WhatsApp de pedidos.')
+  const { lines, total } = localQuote(items)
+  const message = orderMessage(c, lines, total)
   return {
-    id,
+    id: '',
     message,
     url: 'https://wa.me/' + settings.whatsapp + '?text=' + encodeURIComponent(message),
   }

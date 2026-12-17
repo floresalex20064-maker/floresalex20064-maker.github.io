@@ -13,6 +13,8 @@ import {
   navigation,
   filters,
   isStatic,
+  SHIPPING,
+  DEPARTMENTS,
 } from './catalog.js'
 navigation()
 filters()
@@ -203,6 +205,11 @@ async function add(id) {
   persist()
   basket()
 }
+// Productos + envío fijo. Sin precio en algún artículo, el total queda por confirmar.
+const totals = (sum) =>
+  `<div class="row sub"><span>Productos</span><span>${sum ? money(sum) : 'Por cotizar'}</span></div>
+  <div class="row sub"><span>Envío</span><span>${money(SHIPPING)}</span></div>
+  <div class="row"><span>Total</span><span>${sum ? money(sum + SHIPPING) : 'Por cotizar'}</span></div>`
 function basket(warning = '') {
   if (!cart.length) {
     show(
@@ -233,8 +240,8 @@ function basket(warning = '') {
   show(
     'Mi carrito',
     body,
-    `<div class="row"><span>Total</span><span>${complete ? money(sum) : 'Por cotizar'}</span></div>
-    <p class="small">${complete ? 'Importes en USD.' : 'Solicita el precio del pedido completo.'} La disponibilidad se confirma por WhatsApp.</p>
+    `${totals(complete ? sum : 0)}
+    <p class="small">${complete ? 'Importes en USD.' : 'Confirmamos el precio de los productos por WhatsApp.'} La disponibilidad se confirma por WhatsApp.</p>
     <div role="alert" class="error">${esc(warning)}</div><button class="primary" data-checkout ${!settings.whatsapp ? 'disabled' : ''}>Continuar con el pedido ${icon('arrow')}</button>`,
     'basket',
   )
@@ -267,6 +274,10 @@ async function change(i, value) {
 }
 const info = (key, label, auto, max, required = false) =>
   `<label>${label}<input type="${key === 'phone' ? 'tel' : 'text'}" autocomplete="${auto}" name="${key}" value="${esc(customer[key] || '')}" maxlength="${max}" ${required ? 'required' : ''}></label>`
+const departments = () =>
+  `<label>Departamento<select name="department" required><option value="">Elige tu departamento</option>${DEPARTMENTS.map(
+    (d) => `<option ${customer.department === d ? 'selected' : ''}>${d}</option>`,
+  ).join('')}</select></label>`
 async function checkout(button) {
   button.disabled = true
   const items = cart.map((item) => ({ ...item })),
@@ -277,14 +288,17 @@ async function checkout(button) {
     const summary = quote.lines
       .map(
         (l) =>
-          `<p class="small">${l.quantity} × ${esc(l.name)} ${esc(l.variant)} · ${money(l.subtotal)}</p>`,
+          `<p class="small">${l.quantity} × ${esc(l.name)} ${esc(l.variant)} · ${l.price ? money(l.price) + ' c/u = ' + money(l.subtotal) : 'precio por confirmar'}</p>`,
       )
       .join('')
     show(
-      'Datos de contacto',
+      'Datos de entrega',
       `<form class="client">
-      <p><b>Tu pedido · ${money(quote.total)}</b></p>${summary}
+      <p><b>Tu pedido</b></p>${summary}<div class="order-totals">${totals(quote.total)}</div>
       ${info('name', 'Nombre completo', 'name', 120, true)}${info('phone', 'Teléfono', 'tel', 32, true)}
+      ${departments()}${info('municipality', 'Municipio', 'address-level2', 80, true)}
+      ${info('address', 'Dirección', 'street-address', 200, true)}
+      ${info('reference', 'Punto de referencia (opcional)', 'off', 200)}
       ${info('business', 'Negocio (opcional)', 'organization', 160)}
       <label>Notas (opcional)<textarea rows="2" maxlength="1000" name="notes">${esc(customer.notes || '')}</textarea></label>
       <p class="small">${isStatic ? 'Tus datos solo se usan para preparar el mensaje.' : 'FV Stock guardará tus datos para atender esta solicitud.'} Revisa y envía el mensaje en WhatsApp. No se cobra ni se reserva inventario aquí.</p>
@@ -305,8 +319,8 @@ async function checkout(button) {
         const order = await send('orders', { ...data, request_id: draft.id })
         if (!form.isConnected || !drawer.open) return
         show(
-          'Solicitud preparada',
-          `<p><b>${esc(order.id)}</b></p><p>Envía el mensaje a FV Stock para confirmar precios y disponibilidad.${isStatic ? '' : ' Tu solicitud queda pendiente.'}</p>
+          'Pedido listo',
+          `<p>Envía el mensaje a FV Stock para confirmar precios y disponibilidad.${isStatic ? '' : ' Tu solicitud queda pendiente.'}</p>
         <a class="primary whatsapp" target="_blank" rel="noopener noreferrer" href="${esc(order.url)}">${icon('wa')} Abrir WhatsApp</a>
         <button class="secondary" data-copy>Copiar mensaje</button><button class="secondary" data-clear>Iniciar otro pedido</button><p class="small" id="copy-msg"></p>`,
         )
