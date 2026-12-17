@@ -957,6 +957,22 @@ img {
   height: 100%;
   width: 100%;
 }
+/* Con videos la galería es más alta que la pantalla: deja de ser fija. */
+.gallery:has(.videos) {
+  position: static;
+}
+.videos {
+  display: grid;
+  gap: 12px;
+  margin-top: 15px;
+}
+.videos video {
+  display: block;
+  width: 100%;
+  max-height: 78vh;
+  border-radius: 20px;
+  background: #101012;
+}
 .info {
   max-width: 560px;
   min-width: 0;
